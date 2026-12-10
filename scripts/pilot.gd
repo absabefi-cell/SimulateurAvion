@@ -75,7 +75,7 @@ func _ready() -> void:
 	_part(badge, gold, Vector3(0, 0.13, -0.14), head)
 	# Casque d'ecoute
 	var hp := TorusMesh.new(); hp.inner_radius = 0.13; hp.outer_radius = 0.15
-	var hpi := _part(hp, dark, Vector3(0, 0.02, 0), head); hpi.rotation_degrees.z = 90
+	var hpi := _part(hp, dark, Vector3(0, 0.02, 0.01), head); hpi.rotation_degrees.x = 90
 
 	# Bras (pivot a l'epaule)
 	shoulder_l = _arm(Vector3(-0.24, 0.62, 0.15), shirt, skin)
