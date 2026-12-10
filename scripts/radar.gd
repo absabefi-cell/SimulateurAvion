@@ -17,7 +17,8 @@ func _ready() -> void:
 	clip_contents = true
 
 func _gui_input(ev: InputEvent) -> void:
-	var tap: bool = (ev is InputEventMouseButton and ev.pressed) or (ev is InputEventScreenTouch and ev.pressed)
+	# Un seul declenchement par toucher (on ignore la souris imitee)
+	var tap: bool = (ev is InputEventScreenTouch and ev.pressed) or (ev is InputEventMouseButton and ev.pressed and ev.device != InputEvent.DEVICE_ID_EMULATION)
 	if tap:
 		range_idx = (range_idx + 1) % ranges.size()
 		accept_event()

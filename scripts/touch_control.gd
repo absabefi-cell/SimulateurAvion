@@ -5,38 +5,50 @@ extends Control
 @export var mode := "stick"
 var value := Vector2.ZERO
 var touch_index := -1
-var using_touch := false
 var label := ""
 
 func _ready() -> void:
-	mouse_filter = Control.MOUSE_FILTER_STOP
+	# On lit les doigts nous-memes (multi-doigts), et on ignore la fausse souris creee par le toucher
+	mouse_filter = Control.MOUSE_FILTER_IGNORE
 
-func _gui_input(ev: InputEvent) -> void:
+func _local(p: Vector2) -> Vector2:
+	return get_global_transform_with_canvas().affine_inverse() * p
+
+func _inside(p: Vector2) -> bool:
+	return is_visible_in_tree() and Rect2(Vector2.ZERO, size).grow(30.0).has_point(_local(p))
+
+func _input(ev: InputEvent) -> void:
 	if ev is InputEventScreenTouch:
-		using_touch = true
-		if ev.pressed and touch_index == -1:
-			touch_index = ev.index
-			_update(ev.position)
-		elif not ev.pressed and ev.index == touch_index:
+		if ev.pressed:
+			if touch_index == -1 and _inside(ev.position):
+				touch_index = ev.index
+				_update(_local(ev.position))
+				get_viewport().set_input_as_handled()
+		elif ev.index == touch_index:
 			touch_index = -1
 			_release()
-		accept_event()
+			get_viewport().set_input_as_handled()
 	elif ev is InputEventScreenDrag:
 		if ev.index == touch_index:
-			_update(ev.position)
-		accept_event()
-	elif not using_touch:
-		if ev is InputEventMouseButton:
-			if ev.pressed:
+			_update(_local(ev.position))
+			get_viewport().set_input_as_handled()
+	elif ev is InputEventMouseButton and ev.device != InputEvent.DEVICE_ID_EMULATION and ev.button_index == MOUSE_BUTTON_LEFT:
+		if ev.pressed:
+			if touch_index == -1 and _inside(ev.position):
 				touch_index = 99
-				_update(ev.position)
-			else:
-				touch_index = -1
-				_release()
-			accept_event()
-		elif ev is InputEventMouseMotion and touch_index == 99:
-			_update(ev.position)
-			accept_event()
+				_update(_local(ev.position))
+				get_viewport().set_input_as_handled()
+		elif touch_index == 99:
+			touch_index = -1
+			_release()
+	elif ev is InputEventMouseMotion and ev.device != InputEvent.DEVICE_ID_EMULATION and touch_index == 99:
+		_update(_local(ev.position))
+
+## Si l'application perd le focus, on relache tout
+func _notification(what: int) -> void:
+	if what == NOTIFICATION_APPLICATION_FOCUS_OUT:
+		touch_index = -1
+		_release()
 
 func _update(pos: Vector2) -> void:
 	if mode == "stick":
