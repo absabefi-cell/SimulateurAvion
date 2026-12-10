@@ -65,13 +65,13 @@ func _ready() -> void:
 	var canopy := SphereMesh.new(); canopy.radius = 1.0; canopy.height = 2.0
 	_part(canopy, glass, Vector3(0, 0.1, -3.4), Vector3.ZERO).scale = Vector3(0.95, 0.95, 1.9)
 	var nose := SphereMesh.new(); nose.radius = 0.6; nose.height = 1.2
-	_part(nose, white, Vector3(0, -0.25, -5.8)).scale = Vector3(1, 0.9, 1.4)
+	_part(nose, white, Vector3(0, -0.4, -5.8)).scale = Vector3(1, 0.75, 1.4)
 	# Plancher du cockpit
 	var floor_m := BoxMesh.new(); floor_m.size = Vector3(1.6, 0.08, 3.4)
 	_part(floor_m, dark, Vector3(0, -0.55, -3.3))
 	# Tableau de bord
-	var panel := BoxMesh.new(); panel.size = Vector3(1.6, 0.45, 0.25)
-	_part(panel, dark, Vector3(0, -0.1, -4.75))
+	var panel := BoxMesh.new(); panel.size = Vector3(1.5, 0.28, 0.2)
+	_part(panel, dark, Vector3(0, -0.28, -4.6))
 
 	# Ailes
 	var wing := BoxMesh.new(); wing.size = Vector3(16.0, 0.22, 2.2)

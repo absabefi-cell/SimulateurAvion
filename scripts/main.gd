@@ -201,8 +201,8 @@ func _build_cameras() -> void:
 	add_child(chase_cam)
 	cams.append(chase_cam)
 	var cockpit := Camera3D.new()
-	cockpit.position = Vector3(0.42, 2.38, -2.95)
-	cockpit.rotation_degrees = Vector3(-5, 0, 0)
+	cockpit.position = Vector3(0.35, 2.62, -2.55)
+	cockpit.rotation_degrees = Vector3(-3, 0, 0)
 	cockpit.fov = 78
 	cockpit.near = 0.05
 	cockpit.far = 60000
