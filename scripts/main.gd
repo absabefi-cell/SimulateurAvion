@@ -23,8 +23,10 @@ var radar: Control
 var stick: Control
 var lever: Control
 var msg_timer := 0.0
-var use_gyro := false
+var gyro_mode := 0          # 0 = non, 1 = oui, 2 = inverse
 var gyro_base := Vector3.ZERO
+var gyro_calib := 0.0
+const GYRO_SENS := 3.5      # m/s2 pour un coup de manche complet (environ 20 degres)
 
 func _ready() -> void:
 	randomize()
@@ -38,6 +40,7 @@ func _ready() -> void:
 	_build_storms()
 	_build_cameras()
 	_build_ui()
+	_setup_web_gyro()
 	_show_msg("Bienvenue commandant! Mets les gaz, puis tire le manche à 70 kt.", true)
 
 # ---------------------------------------------------------------- Monde
@@ -316,12 +319,37 @@ func _build_ui() -> void:
 	lever.size = Vector2(70, 240)
 	root.add_child(lever)
 
+func _setup_web_gyro() -> void:
+	if not OS.has_feature("web"):
+		return
+	# Dans le navigateur, on lit les capteurs nous-memes et on corrige selon l'orientation de l'ecran
+	JavaScriptBridge.eval("""
+		window.__gyro = {x: 0, y: 0, z: 0, ok: false};
+		window.addEventListener('devicemotion', function (e) {
+			var g = e.accelerationIncludingGravity;
+			if (!g || g.x === null) return;
+			var deg = (screen.orientation && screen.orientation.angle) || window.orientation || 0;
+			var a = deg * Math.PI / 180;
+			window.__gyro.x = g.x * Math.cos(a) - g.y * Math.sin(a);
+			window.__gyro.y = g.x * Math.sin(a) + g.y * Math.cos(a);
+			window.__gyro.z = g.z;
+			window.__gyro.ok = true;
+		});
+	""", true)
+
+## Gravite mesuree, dans le repere de l'ecran (x vers la droite, y vers le haut)
+func _read_tilt() -> Vector3:
+	if OS.has_feature("web"):
+		return Vector3(float(JavaScriptBridge.eval("window.__gyro.x", true)), float(JavaScriptBridge.eval("window.__gyro.y", true)), float(JavaScriptBridge.eval("window.__gyro.z", true)))
+	# Sur Android, Godot donne deja les valeurs tournees selon l'ecran, mais de signe oppose
+	return -Input.get_accelerometer()
+
 func _toggle_gyro() -> void:
-	use_gyro = not use_gyro
-	gyro_base = Input.get_accelerometer()
-	btn_gyro.text = "Gyro: oui" if use_gyro else "Gyro: non"
-	if use_gyro:
-		_show_msg("Gyro calibré : tiens le téléphone dans ta position normale.", true)
+	gyro_mode = (gyro_mode + 1) % 3
+	btn_gyro.text = ["Gyro: non", "Gyro: oui", "Gyro: inversé"][gyro_mode]
+	if gyro_mode > 0:
+		gyro_calib = 0.4
+		_show_msg("Garde le téléphone dans ta position normale : calibrage...", true)
 
 func _show_msg(t: String, good: bool) -> void:
 	lbl_msg.text = t
@@ -346,10 +374,23 @@ func _process(delta: float) -> void:
 		lever.set_lever(clamp(lever.value.y - delta * 0.5, 0.0, 1.0))
 	pitch += stick.value.y
 	roll += stick.value.x
-	if use_gyro:
-		var acc := Input.get_accelerometer() - gyro_base
-		roll += clamp(acc.y / 4.0, -1.0, 1.0)
-		pitch += clamp(-acc.z / 4.0, -1.0, 1.0)
+	if gyro_mode > 0:
+		var tilt := _read_tilt()
+		if gyro_calib > 0.0:
+			gyro_calib -= delta
+			gyro_base = tilt
+			if gyro_calib <= 0.0:
+				if tilt.length() < 0.5:
+					_show_msg("Aucun capteur de mouvement détecté sur cet appareil.", false)
+				else:
+					_show_msg("Gyro prêt! Penche le téléphone pour piloter.", true)
+		else:
+			var d := tilt - gyro_base
+			var sgn := 1.0 if gyro_mode == 1 else -1.0
+			var gr: float = clamp(-d.x / GYRO_SENS, -1.0, 1.0) * sgn
+			var gp: float = clamp(-d.y / GYRO_SENS, -1.0, 1.0) * sgn
+			if abs(gr) > 0.06: roll += gr
+			if abs(gp) > 0.06: pitch += gp
 	plane.in_pitch = clamp(pitch, -1.0, 1.0)
 	plane.in_roll = clamp(roll, -1.0, 1.0)
 	plane.in_yaw = clamp(yaw, -1.0, 1.0)
