@@ -64,6 +64,12 @@ func _release() -> void:
 		value = Vector2.ZERO
 	queue_redraw()
 
+func _process(_d: float) -> void:
+	# Securite : un manche lache revient toujours au centre
+	if mode == "stick" and touch_index == -1 and value != Vector2.ZERO:
+		value = Vector2.ZERO
+		queue_redraw()
+
 func set_lever(v: float) -> void:
 	value.y = v
 	queue_redraw()

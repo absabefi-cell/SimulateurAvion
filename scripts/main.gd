@@ -372,8 +372,14 @@ func _process(delta: float) -> void:
 		lever.set_lever(clamp(lever.value.y + delta * 0.5, 0.0, 1.0))
 	if Input.is_key_pressed(KEY_CTRL) or Input.is_key_pressed(KEY_MINUS):
 		lever.set_lever(clamp(lever.value.y - delta * 0.5, 0.0, 1.0))
-	pitch += stick.value.y
-	roll += stick.value.x
+	# Zone morte au centre du manche : les petits mouvements ne comptent pas
+	var sv: Vector2 = stick.value
+	if sv.length() < 0.15:
+		sv = Vector2.ZERO
+	else:
+		sv = sv.normalized() * (sv.length() - 0.15) / 0.85
+	pitch += sv.y
+	roll += sv.x
 	if gyro_mode > 0:
 		var tilt := _read_tilt()
 		if gyro_calib > 0.0:
@@ -415,7 +421,7 @@ func _process(delta: float) -> void:
 	var kt: float = plane.speed * 1.944
 	var ft: float = plane.position.y * 3.281
 	var fpm: float = plane.vs * 196.85
-	lbl_info.text = "VITESSE  %3d kt\nALTITUDE %5d ft\nVARIO    %+5d ft/min\nCAP      %03d\nGAZ      %3d %%" % [int(kt), int(ft), int(round(fpm / 10.0) * 10), int(plane.heading_deg()), int(plane.throttle * 100)]
+	lbl_info.text = "VITESSE  %3d kt\nALTITUDE %5d ft\nVARIO    %+5d ft/min\nCAP      %03d\nGAZ      %3d %%\nMANCHE   %s" % [int(kt), int(ft), int(round(fpm / 10.0) * 10), int(plane.heading_deg()), int(plane.throttle * 100), _stick_text()]
 
 	var warn := ""
 	if plane.crashed_timer > 0.0:
@@ -431,6 +437,18 @@ func _process(delta: float) -> void:
 	msg_timer -= delta
 	if msg_timer <= 0.0:
 		lbl_msg.text = ""
+
+func _stick_text() -> String:
+	var r: float = plane.in_roll
+	var p: float = plane.in_pitch
+	if abs(r) < 0.02 and abs(p) < 0.02:
+		return "centre"
+	var t := ""
+	if abs(p) >= 0.02:
+		t += ("tire " if p > 0 else "pousse ") + str(int(abs(p) * 100)) + "%  "
+	if abs(r) >= 0.02:
+		t += ("droite " if r > 0 else "gauche ") + str(int(abs(r) * 100)) + "%"
+	return t.strip_edges()
 
 func _unhandled_key_input(ev: InputEvent) -> void:
 	if ev is InputEventKey and ev.pressed and not ev.echo:
