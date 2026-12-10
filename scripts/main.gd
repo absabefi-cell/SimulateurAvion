@@ -6,8 +6,11 @@ const PlaneScript := preload("res://scripts/plane.gd")
 const StormScript := preload("res://scripts/storm.gd")
 const RadarScript := preload("res://scripts/radar.gd")
 const TouchScript := preload("res://scripts/touch_control.gd")
+const SoundScript := preload("res://scripts/sound.gd")
 
 var plane: Node3D
+var sound: Node
+var btn_son: Button
 var storms: Array = []
 var cams: Array[Camera3D] = []
 var cam_names := ["Poursuite", "Cockpit", "Pilote"]
@@ -26,6 +29,7 @@ var msg_timer := 0.0
 var gyro_mode := 0          # 0 = non, 1 = oui, 2 = inverse
 var gyro_base := Vector3.ZERO
 var gyro_calib := 0.0
+var gyro_wait := 0
 const GYRO_SENS := 3.5      # m/s2 pour un coup de manche complet (environ 20 degres)
 
 func _ready() -> void:
@@ -37,11 +41,18 @@ func _ready() -> void:
 	add_child(plane)
 	plane.message.connect(_show_msg)
 	plane.reset_on_runway()
+	sound = SoundScript.new()
+	add_child(sound)
 	_build_storms()
 	_build_cameras()
 	_build_ui()
 	_setup_web_gyro()
 	_show_msg("Bienvenue commandant! Mets les gaz, puis tire le manche à 70 kt.", true)
+	# Sur telephone, le telephone lui-meme sert de manche (gyro actif par defaut)
+	if DisplayServer.is_touchscreen_available():
+		gyro_mode = 0
+		_toggle_gyro()
+		_show_msg("Le téléphone est ton manche! Tiens-le dans ta position normale... calibrage.", true)
 
 # ---------------------------------------------------------------- Monde
 func _build_environment() -> void:
@@ -292,7 +303,7 @@ func _build_ui() -> void:
 
 	var right := HBoxContainer.new()
 	right.set_anchors_preset(Control.PRESET_CENTER_BOTTOM)
-	right.position = Vector2(-360, -76)
+	right.position = Vector2(-450, -76)
 	right.add_theme_constant_override("separation", 10)
 	root.add_child(right)
 	btn_cam = _btn("Cam", Vector2.ZERO, func(): _set_cam((cam_idx + 1) % cams.size()))
@@ -300,7 +311,11 @@ func _build_ui() -> void:
 	right.add_child(_btn("Radar", Vector2.ZERO, func(): radar.visible = not radar.visible))
 	btn_gyro = _btn("Gyro: non", Vector2.ZERO, _toggle_gyro)
 	right.add_child(btn_gyro)
-	right.add_child(_btn("Recommencer", Vector2.ZERO, func(): plane.reset_on_runway()))
+	right.add_child(_btn("Recommencer", Vector2.ZERO, _restart))
+	btn_son = _btn("Son: oui", Vector2.ZERO, func():
+		sound.set_enabled(not sound.enabled)
+		btn_son.text = "Son: oui" if sound.enabled else "Son: non")
+	right.add_child(btn_son)
 	_set_cam(cam_idx)
 
 	stick = TouchScript.new()
@@ -344,11 +359,18 @@ func _read_tilt() -> Vector3:
 	# Sur Android, Godot donne deja les valeurs tournees selon l'ecran, mais de signe oppose
 	return -Input.get_accelerometer()
 
+func _restart() -> void:
+	plane.reset_on_runway()
+	if gyro_mode > 0:
+		gyro_calib = 0.6
+		_show_msg("Calibrage du téléphone : tiens-le dans ta position normale.", true)
+
 func _toggle_gyro() -> void:
 	gyro_mode = (gyro_mode + 1) % 3
 	btn_gyro.text = ["Gyro: non", "Gyro: oui", "Gyro: inversé"][gyro_mode]
+	gyro_wait = 0
 	if gyro_mode > 0:
-		gyro_calib = 0.4
+		gyro_calib = 0.6
 		_show_msg("Garde le téléphone dans ta position normale : calibrage...", true)
 
 func _show_msg(t: String, good: bool) -> void:
@@ -387,7 +409,13 @@ func _process(delta: float) -> void:
 			gyro_base = tilt
 			if gyro_calib <= 0.0:
 				if tilt.length() < 0.5:
-					_show_msg("Aucun capteur de mouvement détecté sur cet appareil.", false)
+					gyro_calib = 0.5  # pas encore de donnees du capteur : on reessaie
+					gyro_wait += 1
+					if gyro_wait > 8:
+						gyro_calib = 0.0
+						gyro_mode = 0
+						btn_gyro.text = "Gyro: non"
+						_show_msg("Aucun capteur de mouvement détecté : utilise le manche à l'écran.", false)
 				else:
 					_show_msg("Gyro prêt! Penche le téléphone pour piloter.", true)
 		else:
@@ -433,6 +461,10 @@ func _process(delta: float) -> void:
 	elif not plane.on_ground and plane.position.y < 150.0 and plane.vs < -6.0:
 		warn = "SINK RATE! PULL UP!"
 	lbl_warn.text = warn
+	sound.throttle = 0.0 if plane.crashed_timer > 0.0 else plane.throttle
+	sound.speed = 0.0 if plane.crashed_timer > 0.0 else plane.speed
+	sound.turb = turb
+	sound.stall = warn.begins_with("DÉCROCHAGE")
 
 	msg_timer -= delta
 	if msg_timer <= 0.0:
@@ -455,4 +487,4 @@ func _unhandled_key_input(ev: InputEvent) -> void:
 		if ev.keycode == KEY_C:
 			_set_cam((cam_idx + 1) % cams.size())
 		elif ev.keycode == KEY_R:
-			plane.reset_on_runway()
+			_restart()

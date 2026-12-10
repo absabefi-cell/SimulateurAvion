@@ -5,6 +5,7 @@ extends Control
 @export var mode := "stick"
 var value := Vector2.ZERO
 var touch_index := -1
+var _finger_alive := false
 var label := ""
 
 func _ready() -> void:
@@ -18,20 +19,31 @@ func _inside(p: Vector2) -> bool:
 	return is_visible_in_tree() and Rect2(Vector2.ZERO, size).grow(30.0).has_point(_local(p))
 
 func _input(ev: InputEvent) -> void:
+	var touch_device := DisplayServer.is_touchscreen_available()
 	if ev is InputEventScreenTouch:
 		if ev.pressed:
-			if touch_index == -1 and _inside(ev.position):
+			# Un nouveau doigt sur la commande la reprend toujours (meme si elle etait coincee)
+			if _inside(ev.position) and (touch_index == -1 or touch_index == 99 or not _finger_alive):
+				touch_index = ev.index
+				_finger_alive = true
+				_update(_local(ev.position))
+				get_viewport().set_input_as_handled()
+			elif touch_index != -1 and _inside(ev.position) and ev.index != touch_index:
+				# Deuxieme doigt sur la meme commande : l'ancien est probablement perdu, on prend le nouveau
 				touch_index = ev.index
 				_update(_local(ev.position))
 				get_viewport().set_input_as_handled()
 		elif ev.index == touch_index:
 			touch_index = -1
+			_finger_alive = false
 			_release()
 			get_viewport().set_input_as_handled()
 	elif ev is InputEventScreenDrag:
 		if ev.index == touch_index:
 			_update(_local(ev.position))
 			get_viewport().set_input_as_handled()
+	elif touch_device:
+		return  # sur telephone, on ignore toute souris (vraie ou imitee)
 	elif ev is InputEventMouseButton and ev.device != InputEvent.DEVICE_ID_EMULATION and ev.button_index == MOUSE_BUTTON_LEFT:
 		if ev.pressed:
 			if touch_index == -1 and _inside(ev.position):
