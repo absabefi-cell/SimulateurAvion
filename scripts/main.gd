@@ -7,10 +7,14 @@ const StormScript := preload("res://scripts/storm.gd")
 const RadarScript := preload("res://scripts/radar.gd")
 const TouchScript := preload("res://scripts/touch_control.gd")
 const SoundScript := preload("res://scripts/sound.gd")
+const VERSION := "0.2"
 
 var plane: Node3D
 var sound: Node
 var btn_son: Button
+var lbl_diag: Label
+var start_overlay: Control
+var started := false
 var storms: Array = []
 var cams: Array[Camera3D] = []
 var cam_names := ["Poursuite", "Cockpit", "Pilote"]
@@ -48,11 +52,7 @@ func _ready() -> void:
 	_build_ui()
 	_setup_web_gyro()
 	_show_msg("Bienvenue commandant! Mets les gaz, puis tire le manche à 70 kt.", true)
-	# Sur telephone, le telephone lui-meme sert de manche (gyro actif par defaut)
-	if DisplayServer.is_touchscreen_available():
-		gyro_mode = 0
-		_toggle_gyro()
-		_show_msg("Le téléphone est ton manche! Tiens-le dans ta position normale... calibrage.", true)
+	_build_start_overlay()
 
 # ---------------------------------------------------------------- Monde
 func _build_environment() -> void:
@@ -292,6 +292,13 @@ func _build_ui() -> void:
 	lbl_warn.add_theme_constant_override("outline_size", 8)
 	root.add_child(lbl_warn)
 
+	lbl_diag = Label.new()
+	lbl_diag.set_anchors_preset(Control.PRESET_BOTTOM_LEFT)
+	lbl_diag.position = Vector2(16, -30)
+	lbl_diag.add_theme_font_size_override("font_size", 15)
+	lbl_diag.add_theme_color_override("font_color", Color(1, 1, 1, 0.7))
+	root.add_child(lbl_diag)
+
 	radar = RadarScript.new()
 	radar.plane = plane
 	radar.storms = storms
@@ -339,10 +346,18 @@ func _setup_web_gyro() -> void:
 		return
 	# Dans le navigateur, on lit les capteurs nous-memes et on corrige selon l'orientation de l'ecran
 	JavaScriptBridge.eval("""
-		window.__gyro = {x: 0, y: 0, z: 0, ok: false};
+		window.__gyro = {x: 0, y: 0, z: 0, ok: false, n: 0};
+		window.__askMotion = function () {
+			try {
+				if (typeof DeviceMotionEvent !== 'undefined' && typeof DeviceMotionEvent.requestPermission === 'function') {
+					DeviceMotionEvent.requestPermission();
+				}
+			} catch (e) {}
+		};
 		window.addEventListener('devicemotion', function (e) {
 			var g = e.accelerationIncludingGravity;
 			if (!g || g.x === null) return;
+			window.__gyro.n++;
 			var deg = (screen.orientation && screen.orientation.angle) || window.orientation || 0;
 			var a = deg * Math.PI / 180;
 			window.__gyro.x = g.x * Math.cos(a) - g.y * Math.sin(a);
@@ -358,6 +373,36 @@ func _read_tilt() -> Vector3:
 		return Vector3(float(JavaScriptBridge.eval("window.__gyro.x", true)), float(JavaScriptBridge.eval("window.__gyro.y", true)), float(JavaScriptBridge.eval("window.__gyro.z", true)))
 	# Sur Android, Godot donne deja les valeurs tournees selon l'ecran, mais de signe oppose
 	return -Input.get_accelerometer()
+
+func _build_start_overlay() -> void:
+	var layer := CanvasLayer.new()
+	layer.layer = 10
+	add_child(layer)
+	var b := Button.new()
+	b.set_anchors_preset(Control.PRESET_FULL_RECT)
+	b.text = "CASABLANCA PILOTE  v%s\n\nTouche l'écran pour démarrer\n\nTiens le téléphone à l'horizontale :\nil sert de manche." % VERSION
+	b.add_theme_font_size_override("font_size", 34)
+	var sb := StyleBoxFlat.new()
+	sb.bg_color = Color(0.03, 0.06, 0.15, 0.92)
+	for st in ["normal", "hover", "pressed", "focus"]:
+		b.add_theme_stylebox_override(st, sb)
+	b.pressed.connect(_on_start)
+	layer.add_child(b)
+	start_overlay = b
+
+func _on_start() -> void:
+	if started:
+		return
+	started = true
+	start_overlay.visible = false
+	sound.start()
+	if OS.has_feature("web"):
+		JavaScriptBridge.eval("window.__askMotion && window.__askMotion()", true)
+	# Sur telephone, le telephone lui-meme sert de manche (gyro actif par defaut)
+	if DisplayServer.is_touchscreen_available():
+		gyro_mode = 0
+		_toggle_gyro()
+		_show_msg("Le téléphone est ton manche! Tiens-le dans ta position normale... calibrage.", true)
 
 func _restart() -> void:
 	plane.reset_on_runway()
@@ -466,9 +511,18 @@ func _process(delta: float) -> void:
 	sound.turb = turb
 	sound.stall = warn.begins_with("DÉCROCHAGE")
 
+	lbl_diag.text = "v%s   capteur : %s   son : %s" % [VERSION, _sensor_text(), "oui" if sound.started and sound.enabled else "non"]
+
 	msg_timer -= delta
 	if msg_timer <= 0.0:
 		lbl_msg.text = ""
+
+func _sensor_text() -> String:
+	if OS.has_feature("web"):
+		var n := int(JavaScriptBridge.eval("window.__gyro ? window.__gyro.n : 0", true))
+		return "aucune donnée" if n == 0 else "%d mesures" % n
+	var a := Input.get_accelerometer()
+	return "aucune donnée" if a.length() < 0.1 else "ok"
 
 func _stick_text() -> String:
 	var r: float = plane.in_roll

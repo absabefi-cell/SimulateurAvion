@@ -79,6 +79,14 @@ func _ready() -> void:
 		hn[i] = (0.5 if fmod(t * 820.0, 1.0) < 0.5 else -0.5) if t < 0.3 else 0.0
 	horn = _player(_make_wav(hn))
 
+
+var started := false
+
+## Demarre les sons (appele apres le premier toucher : exigence des navigateurs)
+func start() -> void:
+	if started:
+		return
+	started = true
 	for p in [engine, wind, rumble, horn]:
 		p.play()
 
@@ -96,6 +104,8 @@ func _db(x: float) -> float:
 	return -80.0 if x < 0.001 else linear_to_db(x)
 
 func _process(delta: float) -> void:
+	if not started:
+		return
 	var k: float = clamp(delta * 3.0, 0.0, 1.0)
 	_thr = lerp(_thr, throttle, k)
 	_spd = lerp(_spd, speed, k)
