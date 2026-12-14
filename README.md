@@ -1,6 +1,12 @@
 # Casablanca Pilote
 
-Jeu d'avion fait avec Godot 4.4. Le pilote est un mannequin temporaire, qui sera remplacé par le personnage du projet Casablanca.
+Jeu d'avion fait avec Godot 4.4.
+
+## Nouveau dans la version 0.3
+
+* Le pilote a sa vraie photo comme visage, avec manteau jaune fluo et chandail rouge
+* Après l'atterrissage, quand l'avion est arrêté, un personnage (vraie photo aussi) arrive avec un bouquet de fleurs jusqu'au cockpit
+* Les photos sont dans `personnages/` (visage_pilote.png et visage_accueil.png)
 
 ## Ce qu'il y a dans la version 0.1
 

@@ -1,7 +1,9 @@
 extends Node3D
-## Mannequin temporaire du pilote.
-## Plus tard, on remplace ce mannequin par le personnage de Casablanca (.glb)
-## en gardant les memes fonctions : set_controls() et react().
+## Le pilote : manteau jaune fluo, chandail rouge, et sa vraie photo comme visage.
+## Garde les memes fonctions : set_controls() et react().
+
+const VisageScript := preload("res://scripts/visage.gd")
+const FACE := preload("res://personnages/visage_pilote.png")
 
 var head: Node3D
 var shoulder_l: Node3D
@@ -26,10 +28,11 @@ func _part(mesh: Mesh, mat: Material, pos: Vector3, parent: Node3D = self) -> Me
 	return mi
 
 func _ready() -> void:
-	var skin := _mat(Color(0.78, 0.6, 0.45))
-	var shirt := _mat(Color(0.95, 0.95, 0.97))
-	var pants := _mat(Color(0.12, 0.14, 0.2))
-	var gold := _mat(Color(0.95, 0.75, 0.2))
+	var skin := _mat(Color(0.72, 0.55, 0.42))
+	var jacket := _mat(Color(0.85, 0.95, 0.05))      # manteau jaune fluo
+	var sweater := _mat(Color(0.55, 0.06, 0.1))      # chandail rouge
+	var pants := _mat(Color(0.06, 0.06, 0.07))       # pantalon noir
+	var silver := _mat(Color(0.82, 0.84, 0.86))      # bandes reflechissantes
 	var dark := _mat(Color(0.08, 0.08, 0.1))
 
 	# Siege
@@ -38,16 +41,16 @@ func _ready() -> void:
 	var back := BoxMesh.new(); back.size = Vector3(0.6, 0.9, 0.12)
 	_part(back, dark, Vector3(0, 0.35, 0.36))
 
-	# Corps
-	var torso := CapsuleMesh.new(); torso.radius = 0.2; torso.height = 0.75
-	_part(torso, shirt, Vector3(0, 0.38, 0.15))
-	# Galons de commandant (4 barres)
-	var ep := BoxMesh.new(); ep.size = Vector3(0.14, 0.02, 0.1)
-	_part(ep, gold, Vector3(-0.17, 0.7, 0.15))
-	_part(ep, gold, Vector3(0.17, 0.7, 0.15))
-	# Cravate
-	var tie := BoxMesh.new(); tie.size = Vector3(0.05, 0.3, 0.02)
-	_part(tie, dark, Vector3(0, 0.5, -0.05))
+	# Corps : manteau haute visibilite ouvert sur le chandail rouge
+	var torso := CapsuleMesh.new(); torso.radius = 0.21; torso.height = 0.75
+	_part(torso, jacket, Vector3(0, 0.38, 0.15))
+	var front := BoxMesh.new(); front.size = Vector3(0.16, 0.52, 0.04)
+	_part(front, sweater, Vector3(0, 0.42, -0.05))
+	var collar := TorusMesh.new(); collar.inner_radius = 0.07; collar.outer_radius = 0.12
+	_part(collar, sweater, Vector3(0, 0.7, 0.13))
+	for y in [0.22, 0.34]:
+		var band := CylinderMesh.new(); band.top_radius = 0.215; band.bottom_radius = 0.215; band.height = 0.035
+		_part(band, silver, Vector3(0, y, 0.15))
 
 	# Jambes assises
 	var thigh := CapsuleMesh.new(); thigh.radius = 0.09; thigh.height = 0.5
@@ -57,26 +60,25 @@ func _ready() -> void:
 	_part(shin, pants, Vector3(-0.11, -0.25, -0.38))
 	_part(shin, pants, Vector3(0.11, -0.25, -0.38))
 
-	# Tete
-	head = Node3D.new(); head.position = Vector3(0, 0.88, 0.12); add_child(head)
-	var hs := SphereMesh.new(); hs.radius = 0.13; hs.height = 0.3
-	_part(hs, skin, Vector3.ZERO, head)
-	var eye := SphereMesh.new(); eye.radius = 0.02; eye.height = 0.04
-	_part(eye, dark, Vector3(-0.045, 0.03, -0.12), head)
-	_part(eye, dark, Vector3(0.045, 0.03, -0.12), head)
+	# Tete avec la vraie photo du visage
+	head = Node3D.new(); head.position = Vector3(0, 0.9, 0.12); add_child(head)
+	var face := VisageScript.make_head(FACE, 0.13, 0.31, Color(0.72, 0.55, 0.42), Color(0.08, 0.07, 0.07))
+	head.add_child(face)
+	# Bouche invisible (garde pour les reactions)
 	var m := BoxMesh.new(); m.size = Vector3(0.07, 0.015, 0.01)
 	mouth = _part(m, _mat(Color(0.5, 0.15, 0.15)), Vector3(0, -0.05, -0.125), head)
-	# Casquette
-	var cap := CylinderMesh.new(); cap.top_radius = 0.14; cap.bottom_radius = 0.13; cap.height = 0.08
-	_part(cap, dark, Vector3(0, 0.12, 0), head)
-	var visor := BoxMesh.new(); visor.size = Vector3(0.2, 0.015, 0.1)
-	_part(visor, dark, Vector3(0, 0.09, -0.14), head)
-	var badge := BoxMesh.new(); badge.size = Vector3(0.05, 0.03, 0.01)
-	_part(badge, gold, Vector3(0, 0.13, -0.14), head)
+	mouth.visible = false
 	# Casque d'ecoute
-	var hp := TorusMesh.new(); hp.inner_radius = 0.13; hp.outer_radius = 0.15
-	var hpi := _part(hp, dark, Vector3(0, 0.02, 0.01), head); hpi.rotation_degrees.x = 90
+	var band := BoxMesh.new(); band.size = Vector3(0.3, 0.025, 0.04)
+	_part(band, dark, Vector3(0, 0.15, 0.03), head)
+	var mic := BoxMesh.new(); mic.size = Vector3(0.012, 0.012, 0.12)
+	var mi := _part(mic, dark, Vector3(-0.12, -0.06, -0.07), head)
+	mi.rotation_degrees.y = -25
+	var cup := CylinderMesh.new(); cup.top_radius = 0.05; cup.bottom_radius = 0.05; cup.height = 0.05
+	for x in [-0.135, 0.135]:
+		var c := _part(cup, dark, Vector3(x, 0.0, 0.02), head); c.rotation_degrees.z = 90
 
+	var shirt := jacket
 	# Bras (pivot a l'epaule)
 	shoulder_l = _arm(Vector3(-0.24, 0.62, 0.15), shirt, skin)
 	shoulder_r = _arm(Vector3(0.24, 0.62, 0.15), shirt, skin)
@@ -96,7 +98,7 @@ func _arm(pos: Vector3, sleeve: Material, skin: Material) -> Node3D:
 	var upper := CapsuleMesh.new(); upper.radius = 0.06; upper.height = 0.4
 	var u := _part(upper, sleeve, Vector3(0, -0.05, -0.15), s); u.rotation_degrees.x = 65
 	var fore := CapsuleMesh.new(); fore.radius = 0.05; fore.height = 0.4
-	var f := _part(fore, skin, Vector3(0, -0.12, -0.45), s); f.rotation_degrees.x = 95
+	var f := _part(fore, sleeve, Vector3(0, -0.12, -0.45), s); f.rotation_degrees.x = 95
 	var hand := SphereMesh.new(); hand.radius = 0.05; hand.height = 0.1
 	_part(hand, skin, Vector3(0, -0.14, -0.64), s)
 	return s

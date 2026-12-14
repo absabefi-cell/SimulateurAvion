@@ -7,7 +7,8 @@ const StormScript := preload("res://scripts/storm.gd")
 const RadarScript := preload("res://scripts/radar.gd")
 const TouchScript := preload("res://scripts/touch_control.gd")
 const SoundScript := preload("res://scripts/sound.gd")
-const VERSION := "0.2"
+const AccueilScript := preload("res://scripts/accueil.gd")
+const VERSION := "0.3"
 
 var plane: Node3D
 var sound: Node
@@ -20,6 +21,10 @@ var cams: Array[Camera3D] = []
 var cam_names := ["Poursuite", "Cockpit", "Pilote"]
 var cam_idx := 0
 var chase_cam: Camera3D
+var welcome_cam: Camera3D
+var accueil: Node3D
+var has_flown := false       # l'avion a vole depuis le dernier depart
+var welcome_state := 0       # 0 rien, 1 il marche vers l'avion, 2 il est arrive
 
 var lbl_info: Label
 var lbl_msg: Label
@@ -47,6 +52,9 @@ func _ready() -> void:
 	plane.reset_on_runway()
 	sound = SoundScript.new()
 	add_child(sound)
+	accueil = AccueilScript.new()
+	add_child(accueil)
+	accueil.arrived.connect(_on_welcome_arrived)
 	_build_storms()
 	_build_cameras()
 	_build_ui()
@@ -230,6 +238,11 @@ func _build_cameras() -> void:
 	face.fov = 55
 	plane.add_child(face)
 	cams.append(face)
+	welcome_cam = Camera3D.new()
+	welcome_cam.fov = 50
+	welcome_cam.near = 0.05
+	welcome_cam.far = 60000
+	add_child(welcome_cam)
 	_set_cam(0)
 
 func _set_cam(i: int) -> void:
@@ -406,6 +419,7 @@ func _on_start() -> void:
 
 func _restart() -> void:
 	plane.reset_on_runway()
+	_end_welcome()
 	if gyro_mode > 0:
 		gyro_calib = 0.6
 		_show_msg("Calibrage du téléphone : tiens-le dans ta position normale.", true)
@@ -475,6 +489,8 @@ func _process(delta: float) -> void:
 	plane.in_yaw = clamp(yaw, -1.0, 1.0)
 	plane.throttle = lever.value.y
 
+	_update_welcome(delta)
+
 	# Turbulence des orages
 	var turb := 0.0
 	for s in storms:
@@ -516,6 +532,45 @@ func _process(delta: float) -> void:
 	msg_timer -= delta
 	if msg_timer <= 0.0:
 		lbl_msg.text = ""
+
+# ---------------------------------------------------------------- Accueil avec les fleurs
+func _update_welcome(_delta: float) -> void:
+	if plane.crashed_timer > 0.0:
+		has_flown = false
+		_end_welcome()
+		return
+	if not plane.on_ground:
+		has_flown = true
+		if welcome_state != 0:
+			_end_welcome()
+		return
+	# Apres un vol, quand l'avion est arrete au sol : il arrive avec les fleurs
+	if welcome_state == 0 and has_flown and plane.speed < 2.0:
+		has_flown = false
+		welcome_state = 1
+		var tr: Transform3D = plane.global_transform
+		var flat := Transform3D(Basis(Vector3.UP, tr.basis.get_euler().y), Vector3(tr.origin.x, 0.0, tr.origin.z))
+		accueil.start_welcome(flat * Vector3(-14.0, 0, -24.0), flat * Vector3(-3.0, 0, -9.0), flat * Vector3(-0.4, 0, -3.1))
+		_show_msg("Quelqu'un t'attend avec des fleurs!", true)
+		welcome_cam.make_current()
+	if welcome_state > 0 and welcome_cam.current:
+		var tr2: Transform3D = plane.global_transform
+		var flat2 := Transform3D(Basis(Vector3.UP, tr2.basis.get_euler().y), tr2.origin)
+		var cam_pos := flat2 * Vector3(-9.9, 2.0, -2.5)
+		var look := flat2 * Vector3(-1.9, 1.7, -6.2)
+		welcome_cam.global_position = welcome_cam.global_position.lerp(cam_pos, 0.05) if welcome_cam.global_position.distance_to(cam_pos) < 30.0 else cam_pos
+		welcome_cam.look_at(look, Vector3.UP)
+
+func _on_welcome_arrived() -> void:
+	welcome_state = 2
+	plane.pilot.react(1.0)
+	_show_msg("Mabrouk commandant! Bienvenue à Casablanca!", true)
+
+func _end_welcome() -> void:
+	welcome_state = 0
+	accueil.hide_welcome()
+	if welcome_cam.current:
+		_set_cam(cam_idx)
 
 func _sensor_text() -> String:
 	if OS.has_feature("web"):
